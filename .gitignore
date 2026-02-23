@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+*.h5
+*.joblib
+*.csv
+*.parquet
+*.pt
+*.pth

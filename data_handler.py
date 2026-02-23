@@ -57,3 +57,24 @@ def separate_features_target(df: pd.DataFrame, target_column: str) -> Tuple[pd.D
     X = df.drop(columns=[target_column])
     y = df[target_column]
     return X, y
+
+import numpy as np
+
+def create_sequences(
+    X: pd.DataFrame,
+    y: pd.Series,
+    window_size: int
+):
+    """
+    Converte dados tabulares em sequências para LSTM.
+    Retorna X_seq (N, T, F) e y_seq (N,)
+    """
+    X_values = X.values
+    y_values = y.values
+
+    X_seq, y_seq = [], []
+    for i in range(len(X_values) - window_size):
+        X_seq.append(X_values[i:i+window_size])
+        y_seq.append(y_values[i+window_size])
+
+    return np.array(X_seq), np.array(y_seq)

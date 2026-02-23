@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score, 
-    mean_squared_error, mean_absolute_error, r2_score,
+    mean_squared_error, mean_absolute_error, roc_auc_score, average_precision_score,r2_score,
     confusion_matrix, roc_curve, auc, precision_recall_curve
 )
 from imblearn.pipeline import Pipeline as ImbPipeline
@@ -62,11 +62,12 @@ def generate_plots(
     y_pred: np.ndarray, 
     y_score: np.ndarray = None, 
     problem_type: str = "Classification"
-) -> Dict[str, plt.Figure]:
-    """Gera os gráficos solicitados: Matriz de Confusão, ROC e Precision-Recall."""
-    plots = {}
-    
+) -> List[plt.Figure]:
+
+    figures = []
+
     if problem_type == "Classification":
+
         # 1. Matriz de Confusão
         fig_cm, ax_cm = plt.subplots(figsize=(8, 6))
         cm = confusion_matrix(y_test, y_pred)
@@ -74,32 +75,33 @@ def generate_plots(
         ax_cm.set_title('Matriz de Confusão')
         ax_cm.set_xlabel('Predito')
         ax_cm.set_ylabel('Real')
-        plots["confusion_matrix"] = fig_cm
-        
-        # Gráficos que dependem de probabilidades (apenas para binário neste MVP)
+
+        figures.append(fig_cm)
+
         if y_score is not None and len(np.unique(y_test)) == 2:
+
             # 2. Curva ROC
             fig_roc, ax_roc = plt.subplots(figsize=(8, 6))
             fpr, tpr, _ = roc_curve(y_test, y_score[:, 1])
             roc_auc = auc(fpr, tpr)
-            ax_roc.plot(fpr, tpr, color='darkorange', lw=2, label=f'ROC curve (area = {roc_auc:.2f})')
-            ax_roc.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
+            ax_roc.plot(fpr, tpr, lw=2)
             ax_roc.set_title('Curva ROC')
             ax_roc.set_xlabel('False Positive Rate')
             ax_roc.set_ylabel('True Positive Rate')
-            ax_roc.legend(loc="lower right")
-            plots["roc_curve"] = fig_roc
-            
-            # 3. Curva Precision-Recall
+
+            figures.append(fig_roc)
+
+            # 3. Curva PR
             fig_pr, ax_pr = plt.subplots(figsize=(8, 6))
             precision, recall, _ = precision_recall_curve(y_test, y_score[:, 1])
-            ax_pr.plot(recall, precision, color='blue', lw=2)
+            ax_pr.plot(recall, precision, lw=2)
             ax_pr.set_title('Curva Precision-Recall')
             ax_pr.set_xlabel('Recall')
             ax_pr.set_ylabel('Precision')
-            plots["pr_curve"] = fig_pr
-            
-    return plots
+
+            figures.append(fig_pr)
+
+    return figures
 
 def save_pipeline_to_buffer(pipeline: ImbPipeline) -> io.BytesIO:
     """Serializa o pipeline para um buffer de bytes para download."""
@@ -107,3 +109,42 @@ def save_pipeline_to_buffer(pipeline: ImbPipeline) -> io.BytesIO:
     joblib.dump(pipeline, buffer)
     buffer.seek(0)
     return buffer
+
+def run_lstm_experiment(
+    model_fn,
+    X_train,
+    y_train,
+    X_test,
+    y_test,
+    epochs=20,
+    batch_size=32
+):
+    model = model_fn(input_shape=X_train.shape[1:])
+
+    model.fit(
+        X_train,
+        y_train,
+        epochs=epochs,
+        batch_size=batch_size,
+        validation_split=0.2,
+        verbose=1
+    )
+
+    y_prob = model.predict(X_test).ravel()
+    y_pred = (y_prob >= 0.5).astype(int)
+
+    metrics = {
+        "accuracy": accuracy_score(y_test, y_pred),
+        "precision": precision_score(y_test, y_pred, zero_division=0),
+        "recall": recall_score(y_test, y_pred, zero_division=0),
+        "f1_score": f1_score(y_test, y_pred, zero_division=0),
+        "roc_auc": roc_auc_score(y_test, y_prob),
+        "auprc": average_precision_score(y_test, y_prob)
+    }
+
+    return {
+        "model": model,
+        "metrics": metrics,
+        "y_pred": y_pred,
+        "y_score": np.column_stack([1 - y_prob, y_prob])
+    }
